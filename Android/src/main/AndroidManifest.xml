@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Joins every activity as it is made. -->
+        <provider android:name="dev.swiftmultiplatform.platform.PlatformStart" android:authorities="${applicationId}.compose-platform" android:exported="false" />
+        <!-- The files it hands to the camera, and scheduled notifications. -->
+        <provider android:name="dev.swiftmultiplatform.platform.plugins.ComposeFileProvider" android:authorities="${applicationId}.compose-files"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/compose_files" />
+        </provider>
+        <receiver android:name="dev.swiftmultiplatform.platform.plugins.NotificationAlarm" android:exported="false" />
+    </application>
+</manifest>

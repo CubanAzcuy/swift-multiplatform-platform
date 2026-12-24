@@ -3,12 +3,11 @@ package dev.swiftmultiplatform.platform
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
-import dev.swiftmultiplatform.Bridge
 import dev.swiftmultiplatform.platform.plugins.*
 
 /**
- * Kotlin's half of the Swift target SwiftMultiplatformPlatformBridge. An activity calls [install] in its onCreate
- * (ComposeActivity does); an app without the Swift target is left alone.
+ * Kotlin's half of the Swift target SwiftMultiplatformPlatformBridge. [PlatformStart] calls [install] for every
+ * activity; an app without the Swift target is left alone.
  */
 object PlatformBridge {
     val router = AndroidActivityResultRouter()
@@ -38,11 +37,10 @@ object PlatformBridge {
         dispatcher.capability("platform.isAvailable") { it.success(router.has(it.input as String) || dispatcher.has(it.input as String)) }
     }
 
-    /** In `onCreate`, after `super.onCreate`: results that wait for the app are only handed out to launchers that are back by `onStart`. */
+    /** While the activity is created: results that wait for the app are only handed out to launchers that are back by `onStart`. */
     fun install(activity: ComponentActivity) {
         if (attached == false || installed.put(activity, true) != null) return
-        Bridge.load()
-        attached = try { nativeAttach(); true } catch (e: UnsatisfiedLinkError) { false }
+        attached = try { System.loadLibrary("ComposeApp"); nativeAttach(); true } catch (e: UnsatisfiedLinkError) { false }
         if (attached != true) return
         CurrentActivityTracker.track(activity)
         NotificationTaps.watch(activity)
