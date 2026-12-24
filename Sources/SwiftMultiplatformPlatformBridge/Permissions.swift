@@ -1,0 +1,91 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Runtime permissions, one shape on every platform.
+#if os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#else
+import Foundation
+#endif
+import SwiftMultiplatformRuntime
+
+public enum AppPermission: String, Codable, Hashable, Sendable, CaseIterable {
+    case camera, microphone, notifications, locationWhenInUse, locationAlways, photosRead, bluetooth
+}
+
+public enum PermissionStatus: String, Codable, Equatable, Sendable {
+    case granted
+    case limited               // part of the photo library
+    case denied                // can still ask
+    case shouldShowRationale   // Android: refused once, explain before asking again
+    case permanentlyDenied     // only the system's settings can change it
+    case unavailable           // no such thing on this device
+}
+
+/// Android's RequestMultiplePermissions, asking for one `AppPermission`.
+public struct RequestPermission: ActivityResultContract {
+    public init() {}
+    public var contractId: String { "permissions.request" }
+    public func createInput(_ input: AppPermission) -> BinaryValue { .string(input.rawValue) }
+    public func parseResult(_ value: BinaryValue) -> PermissionStatus { permissionStatus(value) }
+}
+
+func permissionStatus(_ value: BinaryValue) -> PermissionStatus {
+    if case let .string(name) = value, let status = PermissionStatus(rawValue: name) { return status }
+    return .unavailable
+}
+
+/// accompanist's `PermissionState`, with `AppPermission`.
+public struct PermissionState {
+    public let permission: AppPermission
+    /// nil until the platform has said.
+    public let status: PermissionStatus?
+    private let request: () -> Void, settings: () -> Void
+
+    init(permission: AppPermission, status: PermissionStatus?, request: @escaping () -> Void, settings: @escaping () -> Void) {
+        self.permission = permission; self.status = status; self.request = request; self.settings = settings
+    }
+    public var isGranted: Bool { status == .granted || status == .limited }
+    public func launchPermissionRequest() { request() }
+    public func openAppSettings() { settings() }
+}
+
+/// The permission's status, asked again each time the screen is resumed (the user may come back from the settings).
+public func rememberPermissionState(_ permission: AppPermission, bridge: PlatformBridge = .shared,
+                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                    onPermissionResult: @escaping (PermissionStatus) -> Void = { _ in }) -> PermissionState {
+    let status = remember(AnyHashable(permission), file: file, line: line, column: column) { mutableStateOf(PermissionStatus?.none) }
+    let launcher = rememberPlatformLauncher(RequestPermission(), key: "permission.\(permission.rawValue)", bridge: bridge,
+                                            file: file, line: line, column: column &+ 1) { result in
+        status.value = result
+        onPermissionResult(result)
+    }
+    let ask: () -> Void = {
+        // Desktops ask when the thing is first used, if at all.
+        guard bridge.transport != nil else { status.value = .granted; return }
+        Task { @MainActor in
+            if let value = try? await bridge.capabilities.invoke("permissions.status", .string(permission.rawValue)) {
+                status.value = permissionStatus(value)
+            }
+        }
+    }
+    LifecycleResumeEffect(AnyHashable(permission), file: file, line: line, column: column &+ 2) {
+        ask()
+        return {}
+    }
+    return PermissionState(permission: permission, status: status.value, request: { launcher.launch(permission) }, settings: {
+        Task { _ = try? await bridge.capabilities.invoke("permissions.openSettings") }
+    })
+}
