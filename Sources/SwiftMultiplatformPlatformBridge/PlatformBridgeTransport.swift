@@ -57,6 +57,8 @@ public final class PlatformBridge: @unchecked Sendable {
     public static func start() { _ = shared }
     private let lock = NSLock()
     private var current: PlatformBridgeTransport?
+    /// How many `KeepScreenOn` are shown.
+    @MainActor var screenHolders = 0
     public var transport: PlatformBridgeTransport? {
         get { lock.lock(); defer { lock.unlock() }; return current }
         set { lock.lock(); current = newValue; lock.unlock() }

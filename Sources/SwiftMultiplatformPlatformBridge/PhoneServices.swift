@@ -172,10 +172,19 @@ public func NotificationTapEffect(bridge: PlatformBridge = .shared, file: Static
     }
 }
 
+extension PlatformBridge {
+    /// The platform is told of the first holder and of the last one: two pages overlap while one replaces the other.
+    @MainActor fileprivate func holdScreen(_ change: Int) async {
+        let was = screenHolders > 0
+        screenHolders += change
+        if was != (screenHolders > 0) { try? await keepScreenOn(!was) }
+    }
+}
+
 /// The screen does not turn off while this is in the composition.
 public func KeepScreenOn(bridge: PlatformBridge = .shared, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     DisposableEffect(ObjectIdentifier(bridge), file: file, line: line, column: column) {
-        Task { @MainActor in try? await bridge.keepScreenOn(true) }
-        return { Task { @MainActor in try? await bridge.keepScreenOn(false) } }
+        Task { @MainActor in await bridge.holdScreen(1) }
+        return { Task { @MainActor in await bridge.holdScreen(-1) } }
     }
 }

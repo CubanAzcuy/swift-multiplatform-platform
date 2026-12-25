@@ -27,6 +27,27 @@ final class PlatformBridgeTests: XCTestCase {
         fake.calls.compactMap { if case let .invoke(id, name, value) = $0 { return (id, name, value) }; return nil }
     }
 
+    @MainActor func testTheScreenStaysOnWhileOnePageStillAsksForIt() async {
+        let fake = Fake(), bridge = PlatformBridge(transport: Fake())
+        bridge.transport = fake
+        let first = mutableStateOf(true), second = mutableStateOf(true)
+        let recomposer = Recomposer()
+        let composition = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: recomposer)
+        composition.setContent {
+            if first.value { key("first") { KeepScreenOn(bridge: bridge) } }
+            if second.value { key("second") { KeepScreenOn(bridge: bridge) } }
+        }
+        await wait { bridge.screenHolders == 2 }
+        first.value = false
+        Snapshot.sendApplyNotifications()
+        composition.recompose()
+        await wait { bridge.screenHolders == 1 }
+        XCTAssertEqual(requests(fake).map(\.2), [.bool(true)])
+        composition.dispose()
+        await wait { requests(fake).count == 2 }
+        XCTAssertEqual(requests(fake).map(\.2), [.bool(true), .bool(false)])
+    }
+
     @MainActor func testALauncherIsRegisteredLaunchedAndGetsItsResult() {
         let fake = Fake(), bridge = PlatformBridge(transport: Fake())
         bridge.transport = fake
