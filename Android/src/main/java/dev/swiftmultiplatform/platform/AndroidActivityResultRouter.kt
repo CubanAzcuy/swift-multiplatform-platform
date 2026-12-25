@@ -22,6 +22,8 @@ class AndroidActivityResultRouter {
     /** key to contract id */
     private val keys = LinkedHashMap<String, String>()
     private val launchers = HashMap<String, ActivityResultLauncher<Any?>>()
+    /** Whose registry they are on: after a second activity has closed, the first one needs its own again. */
+    private var owner = java.lang.ref.WeakReference<ComponentActivity>(null)
 
     @Suppress("UNCHECKED_CAST")
     fun <I, O> contract(id: String, contract: BridgeContract<I, O>) { contracts[id] = contract as BridgeContract<Any?, Any?> }
@@ -30,6 +32,7 @@ class AndroidActivityResultRouter {
 
     internal fun install(activity: ComponentActivity) {
         launchers.clear()       // they belonged to the activity before
+        owner = java.lang.ref.WeakReference(activity)
         val saved = activity.savedStateRegistry.consumeRestoredStateForKey(STATE)
         activity.savedStateRegistry.registerSavedStateProvider(STATE) {
             Bundle().apply { keys.forEach { (key, id) -> putString(key, id) } }
@@ -40,8 +43,9 @@ class AndroidActivityResultRouter {
 
     fun register(key: String, contractId: String) {
         keys[key] = contractId
-        if (launchers.containsKey(key)) return
         val activity = CurrentActivityTracker.activity ?: return
+        if (owner.get() !== activity) { launchers.clear(); owner = java.lang.ref.WeakReference(activity) }
+        if (launchers.containsKey(key)) return
         val bridged = contracts[contractId] ?: return
         launchers[key] = activity.activityResultRegistry.register("swiftmultiplatform:$key", bridged.contract) { result ->
             val payload = runCatching { PlatformBridge.answer(bridged.output(activity.applicationContext, result)) }
