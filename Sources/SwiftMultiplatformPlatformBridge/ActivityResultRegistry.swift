@@ -34,7 +34,8 @@ public protocol ActivityResultContract {
 public final class PlatformLauncherRegistry: @unchecked Sendable {
     private unowned let bridge: PlatformBridge
     private let lock = NSLock()
-    private var handlers: [String: (token: Int, fn: ([UInt8]) -> Void)] = [:]
+    /// The launchers of a key, the newest last: two may share one, and the older gets the results again when the newer leaves.
+    private var handlers: [String: [(token: Int, fn: ([UInt8]) -> Void)]] = [:]
     private var pending: [String: [UInt8]] = [:]
     private var nextToken = 0
 
@@ -47,7 +48,7 @@ public final class PlatformLauncherRegistry: @unchecked Sendable {
         lock.lock()
         nextToken += 1
         let token = nextToken
-        handlers[key] = (token, handler)
+        handlers[key, default: []].append((token, handler))
         let waiting = pending.removeValue(forKey: key)
         lock.unlock()
         bridge.transport?.registerLauncher(key: key, contractId: contractId)
@@ -57,16 +58,17 @@ public final class PlatformLauncherRegistry: @unchecked Sendable {
 
     func unregister(key: String, token: Int) {
         lock.lock()
-        let mine = handlers[key]?.token == token
-        if mine { handlers[key] = nil }
+        handlers[key]?.removeAll { $0.token == token }
+        let last = handlers[key]?.isEmpty == true
+        if last { handlers[key] = nil }
         lock.unlock()
-        if mine { bridge.transport?.unregisterLauncher(key: key) }
+        if last { bridge.transport?.unregisterLauncher(key: key) }
     }
 
     /// The platform's result for the launcher of `key`.
     public func deliver(key: String, payload: [UInt8]) {
         lock.lock()
-        let handler = handlers[key]?.fn
+        let handler = handlers[key]?.last?.fn
         if handler == nil { pending[key] = payload }
         lock.unlock()
         handler?(payload)

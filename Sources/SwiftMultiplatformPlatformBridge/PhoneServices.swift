@@ -165,9 +165,11 @@ public func rememberConnectivity(bridge: PlatformBridge = .shared, file: StaticS
 /// Runs `action` for each tap on one of the app's notifications while this is in the composition, on every platform.
 public func NotificationTapEffect(bridge: PlatformBridge = .shared, file: StaticString = #fileID, line: UInt = #line,
                                   column: UInt = #column, action: @escaping @MainActor (Int) -> Void) {
+    // The newest closure: it may capture what has changed since the effect started.
+    let latest = rememberUpdatedState(action, file: file, line: line, column: column &+ 1)
     DisposableEffect(ObjectIdentifier(bridge), file: file, line: line, column: column) {
         let taps = bridge.notificationTaps
-        let task = Task { @MainActor in for await id in taps { action(id) } }
+        let task = Task { @MainActor in for await id in taps { latest.value(id) } }
         return { task.cancel() }
     }
 }

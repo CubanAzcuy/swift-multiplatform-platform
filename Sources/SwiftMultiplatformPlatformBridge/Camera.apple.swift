@@ -48,6 +48,8 @@ private final class CaptureScreen: UIViewController, AVCapturePhotoCaptureDelega
     private let file: URL
     private let done: (Result<Bool, Error>) -> Void
     private var answered = false
+    // One queue, so that a stop never overtakes the start and leaves the camera on.
+    private let queue = DispatchQueue(label: "dev.swiftmultiplatform.platform.capture", qos: .userInitiated)
     #if !os(tvOS)
     private let movie = AVCaptureMovieFileOutput()
     private let video: Bool
@@ -99,8 +101,12 @@ private final class CaptureScreen: UIViewController, AVCapturePhotoCaptureDelega
         view.addSubview(bar)
         NSLayoutConstraint.activate([bar.centerXAnchor.constraint(equalTo: view.centerXAnchor),
                                      bar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24)])
-        let session = session
-        DispatchQueue.global(qos: .userInitiated).async { session.startRunning() }
+        // No picture without a running session: that raises an exception.
+        shutter.isEnabled = false
+        queue.async { [session, weak self] in
+            session.startRunning()
+            DispatchQueue.main.async { self?.shutter.isEnabled = true }
+        }
     }
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -109,8 +115,7 @@ private final class CaptureScreen: UIViewController, AVCapturePhotoCaptureDelega
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         finish(.success(false))     // closed by someone else
-        let session = session
-        DispatchQueue.global(qos: .userInitiated).async { session.stopRunning() }
+        queue.async { [session] in session.stopRunning() }
     }
     private func finish(_ result: Result<Bool, Error>) {
         guard !answered else { return }
@@ -164,6 +169,7 @@ extension CaptureScreen: AVCaptureFileOutputRecordingDelegate {
 /// Apple TV's own screen for connecting an iPhone or iPad as the camera.
 private final class ContinuityCameraPick: NSObject, AVContinuityDevicePickerViewControllerDelegate {
     private var continuation: CheckedContinuation<Bool, Never>?
+    private var held: ContinuityCameraPick?     // the picker's delegate is weak
     @MainActor static func run() async throws -> Bool {
         let top = try presentingController()
         let pick = ContinuityCameraPick()
@@ -171,10 +177,11 @@ private final class ContinuityCameraPick: NSObject, AVContinuityDevicePickerView
         picker.delegate = pick
         return await withCheckedContinuation { continuation in
             pick.continuation = continuation
+            pick.held = pick
             top.present(picker, animated: true)
         }
     }
-    private func finish(_ connected: Bool) { continuation?.resume(returning: connected); continuation = nil }
+    private func finish(_ connected: Bool) { continuation?.resume(returning: connected); continuation = nil; held = nil }
     func continuityDevicePicker(_ pickerViewController: AVContinuityDevicePickerViewController, didConnect device: AVContinuityDevice) { finish(true) }
     func continuityDevicePickerDidCancel(_ pickerViewController: AVContinuityDevicePickerViewController) { finish(false) }
 }

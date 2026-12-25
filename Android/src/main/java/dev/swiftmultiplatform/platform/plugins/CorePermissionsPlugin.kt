@@ -31,13 +31,20 @@ class CorePermissionsPlugin : AndroidCapabilityPlugin {
             private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             override fun createIntent(context: Context, input: String): Intent {
                 prefs(context).edit().putString(PENDING, input).apply()
-                return multiple.createIntent(context, permissions(input))
+                // Android 11 and later ignores a question for the background alone: the foreground is asked first.
+                val foreground = permissions("locationWhenInUse")
+                val asked = if (input == "locationAlways" && foreground.none { granted(context, it) }) foreground else permissions(input)
+                return multiple.createIntent(context, asked)
             }
             override fun getSynchronousResult(context: Context, input: String): SynchronousResult<String>? =
                 if (permissions(input).all { granted(context, it) }) SynchronousResult(status(context, input)) else null
             override fun parseResult(resultCode: Int, intent: Intent?): String {
                 val context = CurrentActivityTracker.applicationContext ?: return "denied"
-                return status(context, prefs(context).getString(PENDING, "") ?: "")
+                // Another request may have been made while this one was up: the answer says what it was about.
+                val asked = intent?.getStringArrayExtra(ActivityResultContracts.RequestMultiplePermissions.EXTRA_PERMISSIONS)?.toSet().orEmpty()
+                val pending = prefs(context).getString(PENDING, "") ?: ""
+                val named = if (asked.isEmpty()) null else NAMES.firstOrNull { permissions(it).toSet() == asked }
+                return status(context, named?.takeUnless { it == "locationWhenInUse" && pending == "locationAlways" } ?: pending)
             }
         }
         router.contract("permissions.request", BridgeContract(contract, { _, input -> input as String }, { _, result -> result }))
@@ -75,6 +82,9 @@ class CorePermissionsPlugin : AndroidCapabilityPlugin {
             }
             return if (name == "bluetooth") "granted" else "unavailable"
         }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Once granted, an earlier no is forgotten: a grant for one time runs out and can be asked for again.
+        if (permissions.any { granted(context, it) }) prefs.edit().remove("refused.$name").apply()
         if (name == "photosRead" && Build.VERSION.SDK_INT >= 34) {
             if (granted(context, permissions[0])) return "granted"
             if (granted(context, permissions[1])) return "limited"
@@ -85,7 +95,6 @@ class CorePermissionsPlugin : AndroidCapabilityPlugin {
         val activity = CurrentActivityTracker.activity
         // Android wants a reason after the first real no, and stops wanting one after the last. A question that was only
         // closed is neither, so a missing reason counts as final only when there was one before.
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (activity != null && permissions.any { activity.shouldShowRequestPermissionRationale(it) }) {
             prefs.edit().putBoolean("refused.$name", true).apply()
             return "shouldShowRationale"
@@ -96,5 +105,6 @@ class CorePermissionsPlugin : AndroidCapabilityPlugin {
     private companion object {
         const val PREFS = "dev.swiftmultiplatform.platform.permissions"
         const val PENDING = "pending"
+        val NAMES = listOf("camera", "microphone", "notifications", "locationWhenInUse", "locationAlways", "photosRead", "bluetooth")
     }
 }

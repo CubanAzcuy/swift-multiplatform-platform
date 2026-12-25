@@ -72,7 +72,11 @@ extension ApplePlatformTransport {
             #if os(tvOS)
             if always { return .unavailable }
             #endif
-            return Self.status(of: locationManager.manager.authorizationStatus, always: always)
+            let status = Self.status(of: locationManager.manager.authorizationStatus, always: always)
+            // Asked for "always" once and kept "while in use": only Settings can change it now.
+            if always, status == .denied, locationManager.manager.authorizationStatus != .notDetermined,     // so: while in use
+               UserDefaults.standard.bool(forKey: Self.askedAlways) { return .permanentlyDenied }
+            return status
         case .bluetooth:
             switch CBManager.authorization {
             case .allowedAlways: return .granted
@@ -83,6 +87,8 @@ extension ApplePlatformTransport {
             return .unavailable
         }
     }
+
+    private static let askedAlways = "dev.swiftmultiplatform.platform.askedAlways"
 
     static func status(of location: CLAuthorizationStatus, always: Bool) -> PermissionStatus {
         switch location {
@@ -118,6 +124,8 @@ extension ApplePlatformTransport {
             await locationManager.request(always: false)
         case .locationAlways:
             try requireUsageText("NSLocationWhenInUseUsageDescription", "NSLocationAlwaysAndWhenInUseUsageDescription")
+            // iOS offers the step from "while in use" once: remember that it was asked.
+            if locationManager.manager.authorizationStatus != .notDetermined { UserDefaults.standard.set(true, forKey: Self.askedAlways) }
             await locationManager.request(always: true)
         case .bluetooth:
             try requireUsageText("NSBluetoothAlwaysUsageDescription")
