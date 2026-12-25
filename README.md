@@ -1,5 +1,8 @@
 # Swift Multiplatform Platform
 
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
+![State: experimental](https://img.shields.io/badge/state-experimental-orange)
+
 What a phone offers its apps, in one API for [Swift Multiplatform](https://github.com/CubanAzcuy/swift-multiplatform): permissions, the system's pickers and camera,
 sharing, links, notifications and the state of the network.
 
@@ -45,4 +48,8 @@ neighbours come from GitHub.
 
 ## License
 
+[Apache License 2.0](LICENSE).
+
 Parts are translated from the Android Open Source Project, under the Apache License 2.0. [NOTICE](NOTICE) says what comes from where; the license texts are in [LICENSES](LICENSES).
+
+Want to help? See [Contributing](CONTRIBUTING.md).
