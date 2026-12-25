@@ -47,7 +47,9 @@ class NotificationAlarm : BroadcastReceiver() {
     companion object {
         internal fun show(context: Context, id: Int, channel: String, title: String, text: String) {
             val manager = context.getSystemService(NotificationManager::class.java)
-            val icon = context.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
+            // The status bar draws only the alpha, so a launcher icon shows as a blot: an app's own `compose_notification` goes first.
+            val own = context.resources.getIdentifier("compose_notification", "drawable", context.packageName)
+            val icon = own.takeIf { it != 0 } ?: context.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_dialog_info
             val builder = Notification.Builder(context, channel).setSmallIcon(icon).setContentTitle(title).setContentText(text)
                 .setAutoCancel(true)
             // A tap brings the app back and says which one it was.

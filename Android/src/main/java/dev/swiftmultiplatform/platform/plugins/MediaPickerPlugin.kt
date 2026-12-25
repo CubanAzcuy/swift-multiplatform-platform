@@ -55,9 +55,11 @@ class MediaPickerPlugin : AndroidCapabilityPlugin {
         }) { context, uri -> uri?.also { keep(context, it) }?.toString() })
     }
 
-    /** The app may still read it after a restart, where the provider allows that. */
+    /** The app may still read, and where granted write, it after a restart, where the provider allows that. */
     private fun keep(context: Context, uri: Uri) {
-        runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, read or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            .onFailure { runCatching { context.contentResolver.takePersistableUriPermission(uri, read) } }
     }
 
     override fun registerCapabilities(dispatcher: AndroidCapabilityDispatcher) {

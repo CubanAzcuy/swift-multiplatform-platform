@@ -54,7 +54,10 @@ public final class PlatformStreamHub: @unchecked Sendable {
         lock.lock()
         let listener = listeners[subscriptionId]
         lock.unlock()
-        if case .success(let value) = platformAnswer(payload) { listener?.yield(value) }
+        switch platformAnswer(payload) {
+        case .success(let value): listener?.yield(value)
+        case .failure: listener?.finish()          // it did not start
+        }
     }
 }
 
@@ -62,7 +65,22 @@ public final class PlatformStreamHub: @unchecked Sendable {
 public func rememberPlatformStream<T>(_ streamId: String, initial: T, bridge: PlatformBridge = .shared,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                       parse: @escaping (BinaryValue) -> T) -> MutableState<T> {
-    let state = remember(file: file, line: line, column: column) { mutableStateOf(initial) }
+    // A new stream starts from `initial` again.
+    let state = remember(AnyHashable(streamId), file: file, line: line, column: column) { mutableStateOf(initial) }
+    LifecycleStartEffect(AnyHashable(streamId), file: file, line: line, column: column &+ 1) {
+        let events = bridge.streams.stream(streamId)
+        let task = Task { @MainActor in for await event in events { state.value = parse(event) } }
+        return { task.cancel() }
+    }
+    return state
+}
+
+/// The same for values that compare: an event equal to the last one recomposes nothing.
+public func rememberPlatformStream<T: Equatable>(_ streamId: String, initial: T, bridge: PlatformBridge = .shared,
+                                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                      parse: @escaping (BinaryValue) -> T) -> MutableState<T> {
+    // A new stream starts from `initial` again.
+    let state = remember(AnyHashable(streamId), file: file, line: line, column: column) { mutableStateOf(initial, policy: structuralEqualityPolicy()) }
     LifecycleStartEffect(AnyHashable(streamId), file: file, line: line, column: column &+ 1) {
         let events = bridge.streams.stream(streamId)
         let task = Task { @MainActor in for await event in events { state.value = parse(event) } }

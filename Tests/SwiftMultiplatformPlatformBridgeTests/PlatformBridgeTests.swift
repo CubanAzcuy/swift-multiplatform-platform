@@ -77,6 +77,43 @@ final class PlatformBridgeTests: XCTestCase {
         _ = recomposer
     }
 
+    @MainActor func testALauncherThatFailsSaysSo() {
+        let fake = Fake(), bridge = PlatformBridge(transport: nil)
+        var errors: [PlatformError] = []
+        var launcher: ManagedActivityResultLauncher<ActivityResultContracts.OpenDocument>!
+        let recomposer = Recomposer()
+        let composition = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: recomposer)
+        composition.setContent {
+            launcher = rememberPlatformLauncher(ActivityResultContracts.OpenDocument(), key: "open", bridge: bridge, onError: { errors.append($0) }) { _ in XCTFail() }
+        }
+        launcher.launch(["text/plain"])                     // no platform to ask
+        XCTAssertEqual(errors, [.unsupported])
+        bridge.transport = fake
+        bridge.launchers.deliver(key: launcher.key, payload: Fake.failure("denied", "no"))
+        XCTAssertEqual(errors.last, PlatformError(code: "denied", message: "no"))
+        composition.dispose()
+        _ = recomposer
+    }
+
+    @MainActor func testAStreamIsDroppedBelowStartedAndTakenAgain() async {
+        let fake = Fake(), bridge = PlatformBridge(transport: Fake())
+        bridge.transport = fake
+        let lifecycle = Lifecycle(initial: .resumed), recomposer = Recomposer()
+        let composition = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: recomposer)
+        composition.setContent {
+            CompositionLocalProvider(LocalLifecycle.provides(lifecycle)) {
+                _ = rememberPlatformStream("ticks", initial: 0, bridge: bridge) { _ in 1 }
+            }
+        }
+        await wait { fake.calls.contains(.subscribe(1, "ticks")) }
+        lifecycle.moveTo(.created)
+        await wait("still subscribed") { fake.calls.contains(.unsubscribe(1)) }
+        lifecycle.moveTo(.started)
+        await wait("not subscribed again") { fake.calls.contains(.subscribe(2, "ticks")) }
+        composition.dispose()
+        _ = recomposer
+    }
+
     @MainActor func testAResultThatCameFirstWaitsForItsLauncher() {
         let bridge = PlatformBridge(transport: Fake())
         bridge.launchers.deliver(key: "media.pick::avatar", payload: Fake.answer(.list([.string("content://p")])))

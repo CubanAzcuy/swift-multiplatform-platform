@@ -5,7 +5,12 @@
  */
 // The same calls as against the fake, against Apple's transport, as far as a test process without a screen goes.
 #if canImport(Darwin)
+import AVFoundation
+import CoreLocation
 import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatformPlatformBridge
@@ -62,6 +67,33 @@ final class ApplePlatformTransportTests: XCTestCase {
         _ = bridge
     }
 
+    /// Asked of the check itself: what the system answered before on this machine changes nothing.
+    @MainActor func testAUsageTextThatIsNotThereIsNamed() {
+        let (_, transport) = made()
+        XCTAssertThrowsError(try transport.requireUsageText("NSNoSuchUsageDescription")) { error in
+            XCTAssertEqual((error as? PlatformError)?.code, "missingUsageText")
+            XCTAssertTrue((error as? PlatformError)?.message.contains("NSNoSuchUsageDescription") == true)
+        }
+    }
+
+    func testEveryAnswerOfTheSystemHasItsStatus() {
+        let capture: [(AVAuthorizationStatus, PermissionStatus)] = [(.authorized, .granted), (.notDetermined, .denied), (.denied, .permanentlyDenied), (.restricted, .permanentlyDenied)]
+        for (system, ours) in capture { XCTAssertEqual(ApplePlatformTransport.status(of: system), ours, "\(system.rawValue)") }
+        for always in [false, true] {
+            XCTAssertEqual(ApplePlatformTransport.status(of: CLAuthorizationStatus.authorizedAlways, always: always), .granted)
+            XCTAssertEqual(ApplePlatformTransport.status(of: CLAuthorizationStatus.notDetermined, always: always), .denied)
+            XCTAssertEqual(ApplePlatformTransport.status(of: CLAuthorizationStatus.denied, always: always), .permanentlyDenied)
+            XCTAssertEqual(ApplePlatformTransport.status(of: CLAuthorizationStatus.restricted, always: always), .permanentlyDenied)
+        }
+    }
+
+    @MainActor func testADocumentThatIsNotThereFailsToRead() async {
+        let (bridge, transport) = made()
+        let failed = await code { _ = try await bridge.readDocument("file:///no/such/file") }
+        XCTAssertEqual(failed, "read")
+        _ = transport
+    }
+
     @MainActor func testTheStatusOfAnUnknownPermissionIsUnavailable() async throws {
         let (bridge, transport) = made()
         let value = try await bridge.capabilities.invoke("permissions.status", .string("telepathy"))
@@ -75,6 +107,9 @@ final class ApplePlatformTransportTests: XCTestCase {
         for await event in bridge.streams.stream("connectivity") { first = event; break }
         guard case let .map(map)? = first, case .bool? = map["connected"], case .bool? = map["metered"] else { return XCTFail("\(String(describing: first))") }
         try await bridge.keepScreenOn(true)
+        #if os(iOS)
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        #endif
         try await bridge.keepScreenOn(false)
         _ = transport
     }

@@ -39,7 +39,7 @@ enum SharedFiles {
         UserDefaults.standard.set(all, forKey: bookmarks)
     }
     /// Runs `work` with the file of `uri`.
-    static func open<T>(_ uri: String, _ work: (URL) throws -> T) throws -> T {
+    static func open<T>(_ uri: String, failing code: String = "read", _ work: (URL) throws -> T) throws -> T {
         guard var url = URL(string: uri), url.isFileURL else { throw PlatformError(code: "read", message: "Not a file uri: \(uri)") }
         if let bookmark = UserDefaults.standard.dictionary(forKey: bookmarks)?[uri] as? Data {
             var stale = false
@@ -47,7 +47,10 @@ enum SharedFiles {
         }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        return try work(url)
+        // Android's codes: what the file system refuses is "read" or "write".
+        do { return try work(url) }
+        catch let error as PlatformError { throw error }
+        catch { throw PlatformError(code: code, message: error.localizedDescription) }
     }
     static func mimeType(_ url: URL) -> String {
         UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
@@ -85,7 +88,7 @@ extension ApplePlatformTransport {
         capabilities["content.write"] = { input in
             let uri = input[apple: "uri"].appleString ?? ""
             guard case let .bytes(bytes) = input[apple: "bytes"] else { throw PlatformError(code: "write", message: "No bytes") }
-            try await Task.detached { try SharedFiles.open(uri) { try Data(bytes).write(to: $0) } }.value
+            try await Task.detached { try SharedFiles.open(uri, failing: "write") { try Data(bytes).write(to: $0) } }.value
             return .null
         }
 

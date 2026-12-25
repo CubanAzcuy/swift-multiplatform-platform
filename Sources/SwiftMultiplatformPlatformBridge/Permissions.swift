@@ -73,8 +73,14 @@ public func rememberPermissionState(_ permission: AppPermission, bridge: Platfor
         onPermissionResult(result)
     }
     let ask: () -> Void = {
-        // Desktops ask when the thing is first used, if at all.
-        guard bridge.transport != nil else { status.value = .granted; return }
+        guard bridge.transport != nil else {
+            #if os(Android)
+            status.value = .unavailable          // the bridge didn't attach: nothing was asked
+            #else
+            status.value = .granted              // desktops ask when the thing is first used, if at all
+            #endif
+            return
+        }
         Task { @MainActor in
             if let value = try? await bridge.capabilities.invoke("permissions.status", .string(permission.rawValue)) {
                 status.value = permissionStatus(value)
@@ -85,7 +91,10 @@ public func rememberPermissionState(_ permission: AppPermission, bridge: Platfor
         ask()
         return {}
     }
-    return PermissionState(permission: permission, status: status.value, request: { launcher.launch(permission) }, settings: {
+    return PermissionState(permission: permission, status: status.value, request: {
+        // Where there is nothing to ask, the answer is what stands.
+        if bridge.transport == nil, let now = status.value { onPermissionResult(now) } else { launcher.launch(permission) }
+    }, settings: {
         Task { _ = try? await bridge.capabilities.invoke("permissions.openSettings") }
     })
 }

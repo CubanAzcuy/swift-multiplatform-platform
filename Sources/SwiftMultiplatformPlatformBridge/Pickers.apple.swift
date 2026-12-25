@@ -27,6 +27,10 @@ import UIKit
             held = self
             controller.presentationController?.delegate = self
             top.present(controller, animated: true)
+            // Refused (the screen on top is just leaving): no delegate is ever called.
+            if controller.presentingViewController == nil {
+                finish(.failure(PlatformError(code: "noActivity", message: "The screen could not be presented")))
+            }
         }
     }
     func finish(_ result: Result<T, Error>) {

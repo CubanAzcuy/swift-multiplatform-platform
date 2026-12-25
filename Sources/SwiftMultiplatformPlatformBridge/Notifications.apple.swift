@@ -44,9 +44,11 @@ final class AppleNotificationDelegate: NSObject, UNUserNotificationCenterDelegat
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        if Self.id(notification.request.identifier) == nil, let other,
-           other.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:))) {
-            other.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: completionHandler)
+        // Another's notification is as without the bridge: the earlier delegate's answer, else not shown in the foreground.
+        if Self.id(notification.request.identifier) == nil {
+            if let other, other.responds(to: #selector(UNUserNotificationCenterDelegate.userNotificationCenter(_:willPresent:withCompletionHandler:))) {
+                other.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: completionHandler)
+            } else { completionHandler([]) }
             return
         }
         #if os(tvOS)

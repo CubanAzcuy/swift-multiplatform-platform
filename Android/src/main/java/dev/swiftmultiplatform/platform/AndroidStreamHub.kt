@@ -12,8 +12,8 @@ class AndroidStreamHub {
     fun stream(id: String, start: BridgeStream) { streams[id] = start }
 
     internal fun subscribe(subscriptionId: Long, streamId: String, config: ByteArray) {
-        val context = CurrentActivityTracker.applicationContext ?: return
-        val start = streams[streamId] ?: return
+        val context = CurrentActivityTracker.applicationContext ?: return failed(subscriptionId, "no context")
+        val start = streams[streamId] ?: return failed(subscriptionId, "no stream $streamId")
         running[subscriptionId] = {}
         val stop = runCatching {
             start(context, BinaryValue.decode(config)) { value ->
@@ -21,8 +21,16 @@ class AndroidStreamHub {
                     if (running.containsKey(subscriptionId)) PlatformBridge.nativeStreamEvent(subscriptionId, PlatformBridge.answer(value))
                 }
             }
-        }.getOrElse { android.util.Log.w("Compose", "Stream $streamId did not start", it); return }
+        }.getOrElse {
+            android.util.Log.w("Compose", "Stream $streamId did not start", it)
+            running.remove(subscriptionId)
+            return failed(subscriptionId, it.message)
+        }
         running[subscriptionId] = stop
+    }
+    /** Ends the stream in Swift: without an answer it would wait for ever. */
+    private fun failed(subscriptionId: Long, message: String?) {
+        PlatformBridge.runOnMain { PlatformBridge.nativeStreamEvent(subscriptionId, PlatformBridge.failure("stream", message)) }
     }
     internal fun unsubscribe(subscriptionId: Long) { running.remove(subscriptionId)?.invoke() }
 }
