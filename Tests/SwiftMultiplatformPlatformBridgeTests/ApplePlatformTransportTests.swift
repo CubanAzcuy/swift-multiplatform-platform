@@ -106,9 +106,16 @@ final class ApplePlatformTransportTests: XCTestCase {
         var first: BinaryValue?
         for await event in bridge.streams.stream("connectivity") { first = event; break }
         guard case let .map(map)? = first, case .bool? = map["connected"], case .bool? = map["metered"] else { return XCTFail("\(String(describing: first))") }
+        #if os(iOS)
+        // Tests that run without an app around them have an application that takes no such setting.
+        let app = UIApplication.shared
+        app.isIdleTimerDisabled = true
+        let takesIt = app.isIdleTimerDisabled
+        app.isIdleTimerDisabled = false
+        #endif
         try await bridge.keepScreenOn(true)
         #if os(iOS)
-        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
+        if takesIt { XCTAssertTrue(app.isIdleTimerDisabled) }
         #endif
         try await bridge.keepScreenOn(false)
         _ = transport
