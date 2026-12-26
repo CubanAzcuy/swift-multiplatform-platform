@@ -27,9 +27,14 @@ import UIKit
             held = self
             controller.presentationController?.delegate = self
             top.present(controller, animated: true)
-            // Refused (the screen on top is just leaving): no delegate is ever called.
-            if controller.presentingViewController == nil {
-                finish(.failure(PlatformError(code: "noActivity", message: "The screen could not be presented")))
+            // Refused (the screen on top is just leaving): no delegate is ever called. A picker of another process is not
+            // presented at once, so it is watched for a while.
+            Task { @MainActor [weak self, weak controller] in
+                for _ in 0..<20 {
+                    if controller?.presentingViewController != nil { return }
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+                self?.finish(.failure(PlatformError(code: "noActivity", message: "The screen could not be presented")))
             }
         }
     }
