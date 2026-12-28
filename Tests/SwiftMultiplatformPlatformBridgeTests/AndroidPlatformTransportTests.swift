@@ -67,13 +67,17 @@ final class AndroidPlatformTransportTests: XCTestCase {
         XCTAssertEqual(permissionStatus(value), .unavailable)
     }
 
-    @MainActor func testTheNetworkIsReportedAndTheScreenKeptOn() async throws {
+    @MainActor func testTheNetworkIsReported() async throws {
         let bridge = try bridge()
         var first: BinaryValue?
         for await event in bridge.streams.stream("connectivity") { first = event; break }
         guard case let .map(map)? = first, case .bool? = map["connected"], case .bool? = map["metered"] else { return XCTFail("\(String(describing: first))") }
-        try await bridge.keepScreenOn(true)
-        try await bridge.keepScreenOn(false)
+    }
+
+    /// The window is that of an androidx activity; in the test app, whose activity is a plain one, the answer says so.
+    @MainActor func testTheScreenIsKeptOnOrThereIsNoActivity() async throws {
+        let bridge = try bridge(), on = await code { try await bridge.keepScreenOn(true) }, off = await code { try await bridge.keepScreenOn(false) }
+        XCTAssertTrue(on == nil || on == "noActivity", on ?? ""); XCTAssertEqual(off, on)
     }
 
     /// A cancelled call throws in Swift, and what Kotlin still answers to it goes nowhere.
