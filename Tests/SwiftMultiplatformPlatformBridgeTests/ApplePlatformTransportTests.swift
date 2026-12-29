@@ -77,18 +77,30 @@ final class ApplePlatformTransportTests: XCTestCase {
     }
 
     #if !canImport(UIKit) && canImport(AppKit)
-    /// A Mac app without Catalyst has the pickers, sharing, links and the settings; the camera's screens it hasn't.
+    /// A Mac app without Catalyst has the pickers, the camera, sharing, links and the settings.
     @MainActor func testANativeMacAppHasWhatAppKitOffers() async {
         let (bridge, transport) = made()
-        for id in ["media.pick", "media.pickMultiple", "document.open", "document.create", "share.text", "link.open", "permissions.openSettings"] {
+        for id in ["media.pick", "media.pickMultiple", "document.open", "document.create", "camera.takePicture", "camera.captureVideo", "share.text", "link.open", "permissions.openSettings"] {
             let there = try? await bridge.capabilities.invoke("platform.isAvailable", .string(id))
             XCTAssertEqual(there, .bool(true), id)
         }
-        let camera = try? await bridge.capabilities.invoke("platform.isAvailable", .string("camera.takePicture"))
-        XCTAssertEqual(camera, .bool(false))
         let failed = await code { _ = try await bridge.capabilities.invoke("link.open", .string("no-scheme")) }
         XCTAssertEqual(failed, "failed")
         _ = transport
+    }
+    /// Without a device, so no test turns the Mac's camera on.
+    @MainActor func testTheCaptureWindowAnswersOnce() throws {
+        let file = URL(fileURLWithPath: "/dev/null")
+        for close in [{ (c: CaptureWindow) in c.cancel.performClick(nil) }, { $0.window.close() }] {
+            var answers: [Bool] = []
+            let capture = try CaptureWindow(file: file, video: false, device: nil) { answers.append((try? $0.get()) ?? true) }
+            XCTAssertEqual(capture.shutter.title, "Take picture")
+            XCTAssertFalse(capture.shutter.isEnabled, "nothing runs yet")
+            close(capture)
+            capture.window.close()
+            XCTAssertEqual(answers, [false])
+        }
+        XCTAssertEqual(try CaptureWindow(file: file, video: true, device: nil) { _ in }.shutter.title, "Record")
     }
     @MainActor func testTheMediaPanelTakesWhatWasAskedFor() {
         let one = ApplePlatformTransport.mediaPanel(.map(["type": .string("videoOnly"), "max": .int(1)]))

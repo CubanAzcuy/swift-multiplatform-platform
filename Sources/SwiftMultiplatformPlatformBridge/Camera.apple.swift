@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-// TakePicture and CaptureVideo: the system's camera on iPhone and iPad, a capture screen on Mac and on Apple TV (with an iPhone
+// TakePicture and CaptureVideo: the system's camera on iPhone and iPad, a capture screen on a Mac and on Apple TV (with an iPhone
 // or iPad as the camera). The answer says whether the file of the given uri was written.
 #if canImport(Darwin)
 import Foundation
@@ -186,11 +186,107 @@ private final class ContinuityCameraPick: NSObject, AVContinuityDevicePickerView
     func continuityDevicePickerDidCancel(_ pickerViewController: AVContinuityDevicePickerViewController) { finish(false) }
 }
 #endif
+#elseif canImport(AppKit)
+import AppKit
+import AVFoundation
+
+/// The same screen for an app on AppKit: a sheet on the app's window, or a window of its own where there is none.
+@MainActor final class CaptureWindow: NSObject, NSWindowDelegate, AVCapturePhotoCaptureDelegate, AVCaptureFileOutputRecordingDelegate {
+    private static var open: Set<CaptureWindow> = []      // a window holds its delegate weakly
+    private let session = AVCaptureSession()
+    private let photo = AVCapturePhotoOutput()
+    private let movie = AVCaptureMovieFileOutput()
+    // One queue, so that a stop never overtakes the start and leaves the camera on.
+    private let queue = DispatchQueue(label: "dev.swiftmultiplatform.platform.capture", qos: .userInitiated)
+    private let file: URL, video: Bool
+    private var done: ((Result<Bool, Error>) -> Void)?
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 520), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: true)
+    let shutter = NSButton(title: "", target: nil, action: nil), cancel = NSButton(title: "Cancel", target: nil, action: nil)
+
+    /// Without a device nothing is captured: for tests.
+    init(file: URL, video: Bool, device: AVCaptureDevice?, done: @escaping (Result<Bool, Error>) -> Void) throws {
+        self.file = file
+        self.video = video
+        self.done = done
+        super.init()
+        if let device {
+            session.addInput(try AVCaptureDeviceInput(device: device))
+            if video, let microphone = AVCaptureDevice.default(for: .audio) { session.addInput(try AVCaptureDeviceInput(device: microphone)) }
+            session.addOutput(video ? movie : photo)
+        }
+        let content = NSView(), picture = NSView()
+        let preview = AVCaptureVideoPreviewLayer(session: session)
+        preview.videoGravity = .resizeAspect
+        preview.backgroundColor = .black
+        picture.layer = preview
+        picture.wantsLayer = true
+        shutter.title = video ? "Record" : "Take picture"
+        shutter.keyEquivalent = "\r"
+        shutter.target = self
+        shutter.action = #selector(take)
+        shutter.isEnabled = false             // no picture without a running session: that raises an exception
+        cancel.keyEquivalent = "\u{1b}"
+        cancel.target = self
+        cancel.action = #selector(giveUp)
+        let bar = NSStackView(views: [cancel, shutter])
+        bar.spacing = 12
+        for v in [picture, bar] { v.translatesAutoresizingMaskIntoConstraints = false; content.addSubview(v) }
+        NSLayoutConstraint.activate([picture.topAnchor.constraint(equalTo: content.topAnchor), picture.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+                                     picture.trailingAnchor.constraint(equalTo: content.trailingAnchor), picture.bottomAnchor.constraint(equalTo: bar.topAnchor, constant: -16),
+                                     bar.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20), bar.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16)])
+        window.contentView = content
+        window.contentMinSize = NSSize(width: 360, height: 280)
+        window.title = shutter.title
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+    }
+    func show() {
+        Self.open.insert(self)
+        if let parent = NSApplication.shared.keyWindow { parent.beginSheet(window) } else { window.center(); window.makeKeyAndOrderFront(nil) }
+        queue.async { [session, weak self] in
+            session.startRunning()
+            DispatchQueue.main.async { self?.shutter.isEnabled = true }
+        }
+    }
+    private func close(_ result: Result<Bool, Error>) {
+        guard let answer = done else { return }
+        done = nil
+        if let parent = window.sheetParent { parent.endSheet(window) }
+        window.orderOut(nil)
+        queue.async { [session] in session.stopRunning() }
+        Self.open.remove(self)
+        answer(result)
+    }
+    func windowWillClose(_ notification: Notification) { close(.success(false)) }
+    @objc private func giveUp() { close(.success(false)) }
+    @objc private func take() {
+        guard video else { return photo.capturePhoto(with: AVCapturePhotoSettings(), delegate: self) }
+        if movie.isRecording { return movie.stopRecording() }
+        try? FileManager.default.removeItem(at: file)
+        movie.startRecording(to: file, recordingDelegate: self)
+        shutter.title = "Stop"
+    }
+    nonisolated func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto picture: AVCapturePhoto, error: Error?) {
+        let data = picture.fileDataRepresentation()
+        DispatchQueue.main.async { [self] in
+            close(Result {
+                guard let data, error == nil else { throw PlatformError(code: "failed", message: error?.localizedDescription ?? "No picture") }
+                try data.write(to: file)
+                return true
+            })
+        }
+    }
+    nonisolated func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
+        DispatchQueue.main.async { [self] in
+            close(error == nil ? .success(true) : .failure(PlatformError(code: "failed", message: error?.localizedDescription ?? "")))
+        }
+    }
+}
 #endif
 
 extension ApplePlatformTransport {
     func addCamera() {
-        #if canImport(UIKit)
+        #if canImport(UIKit) || canImport(AppKit)
         contracts["camera.takePicture"] = { [unowned self] input in .bool(try await capture(to: input.appleString ?? "", video: false)) }
         #if !os(tvOS)     // tvOS has no way to record a film
         contracts["camera.captureVideo"] = { [unowned self] input in .bool(try await capture(to: input.appleString ?? "", video: true)) }
@@ -198,7 +294,7 @@ extension ApplePlatformTransport {
         #endif
     }
 
-    #if canImport(UIKit)
+    #if canImport(UIKit) || canImport(AppKit)
     @MainActor private func capture(to uri: String, video: Bool) async throws -> Bool {
         guard let file = URL(string: uri), file.isFileURL else { throw PlatformError(code: "failed", message: "Not a file uri: \(uri)") }
         try requireUsageText("NSCameraUsageDescription")
@@ -234,10 +330,16 @@ extension ApplePlatformTransport {
         }
         #endif
         guard let device else { throw PlatformError(code: "unavailable", message: "No camera") }
+        #if canImport(UIKit)
         let top = try presentingController()
+        #endif
         return try await withCheckedThrowingContinuation { continuation in
             do {
+                #if canImport(UIKit)
                 top.present(try CaptureScreen(file: file, video: video, device: device) { continuation.resume(with: $0) }, animated: true)
+                #else
+                try CaptureWindow(file: file, video: video, device: device) { continuation.resume(with: $0) }.show()
+                #endif
             } catch { continuation.resume(throwing: error) }
         }
         #endif
