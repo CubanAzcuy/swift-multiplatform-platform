@@ -76,6 +76,32 @@ final class ApplePlatformTransportTests: XCTestCase {
         }
     }
 
+    #if !canImport(UIKit) && canImport(AppKit)
+    /// A Mac app without Catalyst has the pickers, sharing, links and the settings; the camera's screens it hasn't.
+    @MainActor func testANativeMacAppHasWhatAppKitOffers() async {
+        let (bridge, transport) = made()
+        for id in ["media.pick", "media.pickMultiple", "document.open", "document.create", "share.text", "link.open", "permissions.openSettings"] {
+            let there = try? await bridge.capabilities.invoke("platform.isAvailable", .string(id))
+            XCTAssertEqual(there, .bool(true), id)
+        }
+        let camera = try? await bridge.capabilities.invoke("platform.isAvailable", .string("camera.takePicture"))
+        XCTAssertEqual(camera, .bool(false))
+        let failed = await code { _ = try await bridge.capabilities.invoke("link.open", .string("no-scheme")) }
+        XCTAssertEqual(failed, "failed")
+        _ = transport
+    }
+    @MainActor func testTheMediaPanelTakesWhatWasAskedFor() {
+        let one = ApplePlatformTransport.mediaPanel(.map(["type": .string("videoOnly"), "max": .int(1)]))
+        XCTAssertEqual(one.allowedContentTypes, [.movie])
+        XCTAssertFalse(one.allowsMultipleSelection)
+        let many = ApplePlatformTransport.mediaPanel(.map(["type": .string("imageAndVideo"), "max": .int(0)]))
+        XCTAssertEqual(many.allowedContentTypes, [.image, .movie])
+        XCTAssertTrue(many.allowsMultipleSelection)
+        XCTAssertEqual(ApplePlatformTransport.most(.map(["max": .int(0)])), .max)
+        XCTAssertEqual(ApplePlatformTransport.most(.map(["max": .int(3)])), 3)
+    }
+    #endif
+
     func testEveryAnswerOfTheSystemHasItsStatus() {
         let capture: [(AVAuthorizationStatus, PermissionStatus)] = [(.authorized, .granted), (.notDetermined, .denied), (.denied, .permanentlyDenied), (.restricted, .permanentlyDenied)]
         for (system, ours) in capture { XCTAssertEqual(ApplePlatformTransport.status(of: system), ours, "\(system.rawValue)") }

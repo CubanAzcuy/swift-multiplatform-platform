@@ -87,6 +87,28 @@ private final class DocumentPick: PickerWaiter<BinaryValue>, UIDocumentPickerDel
     }
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { cancel() }
 }
+#elseif !canImport(UIKit) && canImport(AppKit)
+import AppKit
+
+/// An open or save panel: a sheet on the app's window, or a window of its own where there is none. False: cancelled.
+@MainActor private func choose(_ panel: NSSavePanel) async -> Bool {
+    if let window = NSApplication.shared.keyWindow { return await panel.beginSheetModal(for: window) == .OK }
+    return await panel.begin() == .OK
+}
+/// The app's own copies of the files, which stay readable.
+private func copies(_ urls: [URL]) async throws -> [String] {
+    try await Task.detached {
+        try urls.map { url in
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let copy = try SharedFiles.place(url.lastPathComponent)
+                try FileManager.default.copyItem(at: url, to: copy)
+                return copy.absoluteString
+            } catch { throw PlatformError(code: "read", message: error.localizedDescription) }
+        }
+    }.value
+}
 #endif
 
 /// Android asks for documents by MIME type, with `*` for any.
@@ -145,7 +167,47 @@ extension ApplePlatformTransport {
             picker.delegate = waiter
             return try await waiter.present(picker)
         }
+        #elseif !canImport(UIKit) && canImport(AppKit)
+        // The open panel lists the photo library too, beside the folders.
+        let media: Call = { input in
+            let panel = Self.mediaPanel(input)
+            return .list(await choose(panel) ? try await copies(Array(panel.urls.prefix(Self.most(input)))).map { .string($0) } : [])
+        }
+        contracts["media.pick"] = media
+        contracts["media.pickMultiple"] = media
+        contracts["document.open"] = { input in
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = contentTypes(input.appleStrings)
+            guard await choose(panel), let url = panel.url, let copy = try await copies([url]).first else { return .null }
+            return .string(copy)
+        }
+        contracts["document.create"] = { input in
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = input[apple: "name"].appleString ?? "file"
+            guard await choose(panel), let url = panel.url else { return .null }
+            // An empty file, written afterwards.
+            do { try Data().write(to: url) } catch { throw PlatformError(code: "write", message: error.localizedDescription) }
+            SharedFiles.keep(url)
+            return .string(url.absoluteString)
+        }
         #endif
     }
+    #if !canImport(UIKit) && canImport(AppKit)
+    static func most(_ input: BinaryValue) -> Int {
+        let max = input[apple: "max"].appleInt ?? 1
+        return max > 0 ? max : .max
+    }
+    @MainActor static func mediaPanel(_ input: BinaryValue) -> NSOpenPanel {
+        let panel = NSOpenPanel()
+        switch input[apple: "type"].appleString {
+        case "videoOnly": panel.allowedContentTypes = [.movie]
+        case "imageAndVideo": panel.allowedContentTypes = [.image, .movie]
+        default: panel.allowedContentTypes = [.image]
+        }
+        // 0 is any number, as in the photo picker.
+        panel.allowsMultipleSelection = input[apple: "max"].appleInt ?? 1 != 1
+        return panel
+    }
+    #endif
 }
 #endif

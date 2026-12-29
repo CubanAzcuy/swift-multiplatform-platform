@@ -44,8 +44,6 @@ final class ApplePlatformTransport: PlatformBridgeTransport, @unchecked Sendable
     static var missing: Set<String> {
         #if os(tvOS)
         ["share.text", "notifications.post"]
-        #elseif !canImport(UIKit)
-        ["share.text", "link.open", "permissions.openSettings"]
         #else
         []
         #endif

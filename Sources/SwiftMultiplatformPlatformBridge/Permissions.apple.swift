@@ -14,6 +14,8 @@ import Photos
 import UserNotifications
 #if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
 #endif
 
 extension ApplePlatformTransport {
@@ -23,10 +25,11 @@ extension ApplePlatformTransport {
         capabilities["permissions.openSettings"] = { _ in
             #if canImport(UIKit)
             if let url = URL(string: UIApplication.openSettingsURLString), await UIApplication.shared.open(url) { return .null }
-            throw PlatformError(code: "failed", message: "The settings did not open")
-            #else
-            throw PlatformError.unsupported
+            #elseif canImport(AppKit)
+            // Privacy & Security, where the app's own permissions are.
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy"), NSWorkspace.shared.open(url) { return .null }
             #endif
+            throw PlatformError(code: "failed", message: "The settings did not open")
         }
     }
 

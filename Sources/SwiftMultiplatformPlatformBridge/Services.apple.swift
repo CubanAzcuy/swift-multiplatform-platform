@@ -11,6 +11,8 @@ import Network
 import UniformTypeIdentifiers
 #if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
 #endif
 #if canImport(SafariServices) && os(iOS)
 import SafariServices
@@ -103,6 +105,13 @@ extension ApplePlatformTransport {
             sheet.popoverPresentationController?.permittedArrowDirections = []
             top.present(sheet, animated: true)
             return .null
+            #elseif canImport(AppKit)
+            guard let view = (NSApplication.shared.keyWindow ?? NSApplication.shared.windows.first(where: \.isVisible))?.contentView else {
+                throw PlatformError(code: "noActivity", message: "No window to present on")
+            }
+            let sheet = NSSharingServicePicker(items: [input[apple: "text"].appleString ?? ""])
+            sheet.show(relativeTo: CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1), of: view, preferredEdge: .minY)
+            return .null
             #else
             throw PlatformError.unsupported
             #endif
@@ -118,10 +127,11 @@ extension ApplePlatformTransport {
             }
             #endif
             if await UIApplication.shared.open(url) { return .null }
-            throw PlatformError(code: "failed", message: "Nothing opens \(url.absoluteString)")
-            #else
-            throw PlatformError.unsupported
+            #elseif canImport(AppKit)
+            // A text without a scheme is no link, though NSWorkspace would look for a file of that name.
+            if url.scheme != nil, NSWorkspace.shared.open(url) { return .null }
             #endif
+            throw PlatformError(code: "failed", message: "Nothing opens \(url.absoluteString)")
         }
 
         var activity: NSObjectProtocol?
