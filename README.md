@@ -32,9 +32,17 @@ func CameraButton() {
 .package(url: "https://github.com/CubanAzcuy/swift-multiplatform-platform.git", branch: "main")
 ```
 
-The product is `SwiftMultiplatformPlatformBridge`. On Android its Kotlin half comes along and joins every activity by itself.
+Link what the app uses, and nothing more: Apple's upload check asks for a usage text for every protected API an app refers to.
 
-On Apple platforms, say in the app's Info.plist why it asks: `NSCameraUsageDescription` and so on.
+| Product | What it has | Info.plist, when asked for |
+|---|---|---|
+| `SwiftMultiplatformPlatformBridge` | permissions, pickers, camera stills, sharing, links, notifications | `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription` |
+| `SwiftMultiplatformLocation` | `.locationWhenInUse`, `.locationAlways` | `NSLocationWhenInUseUsageDescription`, `NSLocationAlwaysAndWhenInUseUsageDescription` |
+| `SwiftMultiplatformBluetooth` | `.bluetooth` | `NSBluetoothAlwaysUsageDescription` |
+| `SwiftMultiplatformCapture` | `.microphone`, `ActivityResultContracts.CaptureVideo` | `NSMicrophoneUsageDescription` |
+
+The last three bring the first one along, so their import stands in for its. On Android the Kotlin half comes along, joins every
+activity by itself and declares no permission: the app's manifest lists what it asks for.
 
 
 ## Test
