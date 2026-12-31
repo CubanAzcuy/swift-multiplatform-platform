@@ -24,7 +24,7 @@ func CameraButton() {
 - **Android's shape:** launchers and contracts as in `ActivityResultContracts`, permissions as in accompanist. On Apple they use the system's own screens.
 - **Results survive.** On Android a result reaches the app even if the system stopped it meanwhile.
 - **Open to more:** an SDK of your own can add launchers, calls and streams.
-- **Linux** has none of it yet.
+- **Linux** goes through xdg-desktop-portal: see [On Linux](#on-linux).
 
 ## Add it to an app
 
@@ -44,6 +44,25 @@ Link what the app uses, and nothing more: Apple's upload check asks for a usage 
 The last three bring the first one along, so their import stands in for its. On Android the Kotlin half comes along, joins every
 activity by itself and declares no permission: the app's manifest lists what it asks for.
 
+
+## On Linux
+
+The bridge is there from its first use, as on Apple. It needs `libdbus-1.so.3` and a desktop with xdg-desktop-portal, and uses the file
+dialogs and notifications of the core library, so it builds where the core's Linux window does.
+
+| What | On Linux |
+|---|---|
+| Open and create documents, pick pictures and videos | the file chooser; filtered by the ends of file names |
+| `openLink` | the OpenURI portal |
+| `share` | a new mail (Email portal, else a `mailto:` link): there is no share sheet |
+| Notifications | the Notification portal; a tap is heard while the app runs, and a delayed one is only posted if it still runs |
+| `.camera` | the Camera portal; `openCameraRemote()` gives the PipeWire connection. `TakePicture` is not there yet |
+| `.locationWhenInUse`, `.locationAlways` | the Location portal; both ask the same |
+| `.notifications`, `.photosRead` | granted: the desktop asks nothing |
+| `.bluetooth`, `.microphone`, `CaptureVideo` | unavailable |
+| `keepScreenOn`, connectivity, app settings | not there yet |
+
+A portal does not say what was answered before without asking, so a permission reads `denied` (can ask) until the app has asked in this run.
 
 ## Test
 
