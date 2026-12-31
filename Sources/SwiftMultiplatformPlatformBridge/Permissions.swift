@@ -21,8 +21,23 @@ import Foundation
 #endif
 import SwiftMultiplatformRuntime
 
-public enum AppPermission: String, Codable, Hashable, Sendable, CaseIterable {
-    case camera, microphone, notifications, locationWhenInUse, locationAlways, photosRead, bluetooth
+/// A permission by its name. Those of location, Bluetooth and the microphone are named by their own products
+/// (SwiftMultiplatformLocation, SwiftMultiplatformBluetooth, SwiftMultiplatformCapture): an app links only what it asks for.
+public struct AppPermission: RawRepresentable, Codable, Hashable, Sendable, CaseIterable {
+    public let rawValue: String
+    private static let names = ["camera", "microphone", "notifications", "locationWhenInUse", "locationAlways", "photosRead", "bluetooth"]
+
+    /// Apple knows a permission of another product only once the app has named it there (`.locationWhenInUse`, not this).
+    public init?(rawValue: String) {
+        guard Self.names.contains(rawValue) else { return nil }
+        self.rawValue = rawValue
+    }
+    package init(name: String) { rawValue = name }
+
+    public static var camera: AppPermission { AppPermission(name: "camera") }
+    public static var notifications: AppPermission { AppPermission(name: "notifications") }
+    public static var photosRead: AppPermission { AppPermission(name: "photosRead") }
+    public static var allCases: [AppPermission] { names.map { AppPermission(name: $0) } }
 }
 
 public enum PermissionStatus: String, Codable, Equatable, Sendable {

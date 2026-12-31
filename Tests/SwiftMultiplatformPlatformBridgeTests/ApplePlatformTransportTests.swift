@@ -6,7 +6,6 @@
 // The same calls as against the fake, against Apple's transport, as far as a test process without a screen goes.
 #if canImport(Darwin)
 import AVFoundation
-import CoreLocation
 import Foundation
 #if canImport(UIKit)
 import UIKit
@@ -55,16 +54,6 @@ final class ApplePlatformTransportTests: XCTestCase {
         let failed = await code { _ = try await bridge.readDocument("content://elsewhere") }
         XCTAssertEqual(failed, "read")
         _ = transport
-    }
-
-    @MainActor func testAMissingUsageTextIsAnErrorThatNamesTheKey() async throws {
-        let (bridge, transport) = made()
-        guard await transport.status("locationWhenInUse") == .denied else { throw XCTSkip("Location was answered before here") }
-        do { _ = try await transport.request("locationWhenInUse"); XCTFail() } catch let error as PlatformError {
-            XCTAssertEqual(error.code, "missingUsageText")
-            XCTAssertTrue(error.message.contains("NSLocationWhenInUseUsageDescription"))
-        }
-        _ = bridge
     }
 
     /// Asked of the check itself: what the system answered before on this machine changes nothing.
@@ -116,13 +105,7 @@ final class ApplePlatformTransportTests: XCTestCase {
 
     func testEveryAnswerOfTheSystemHasItsStatus() {
         let capture: [(AVAuthorizationStatus, PermissionStatus)] = [(.authorized, .granted), (.notDetermined, .denied), (.denied, .permanentlyDenied), (.restricted, .permanentlyDenied)]
-        for (system, ours) in capture { XCTAssertEqual(ApplePlatformTransport.status(of: system), ours, "\(system.rawValue)") }
-        for always in [false, true] {
-            XCTAssertEqual(ApplePlatformTransport.status(of: CLAuthorizationStatus.authorizedAlways, always: always), .granted)
-            XCTAssertEqual(ApplePlatformTransport.status(of: CLAuthorizationStatus.notDetermined, always: always), .denied)
-            XCTAssertEqual(ApplePlatformTransport.status(of: CLAuthorizationStatus.denied, always: always), .permanentlyDenied)
-            XCTAssertEqual(ApplePlatformTransport.status(of: CLAuthorizationStatus.restricted, always: always), .permanentlyDenied)
-        }
+        for (system, ours) in capture { XCTAssertEqual(PermissionStatus(capture: system), ours, "\(system.rawValue)") }
     }
 
     @MainActor func testADocumentThatIsNotThereFailsToRead() async {

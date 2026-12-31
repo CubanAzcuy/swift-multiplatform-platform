@@ -12,12 +12,19 @@ let foundation = Target.Dependency.product(name: "SwiftMultiplatformFoundation",
 let package = Package(
     name: "swift-multiplatform-platform",
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
-    products: [.library(name: "SwiftMultiplatformPlatformBridge", targets: ["SwiftMultiplatformPlatformBridge"])],
+    // A product per protected API: what an app links decides which usage texts Apple asks of it.
+    products: ["SwiftMultiplatformPlatformBridge", "SwiftMultiplatformLocation", "SwiftMultiplatformBluetooth"].map {
+        .library(name: $0, targets: [$0])
+    },
     dependencies: [library("swift-multiplatform")],
     targets: [
         // Launchers of other activities, permissions and the phone's services. The Kotlin half is in Android/.
         .target(name: "SwiftMultiplatformPlatformBridge", dependencies: [core("SwiftMultiplatformRuntime"), foundation]),
+        .target(name: "SwiftMultiplatformLocation", dependencies: ["SwiftMultiplatformPlatformBridge"]),
+        .target(name: "SwiftMultiplatformBluetooth", dependencies: ["SwiftMultiplatformPlatformBridge"]),
         .testTarget(name: "SwiftMultiplatformPlatformBridgeTests", dependencies: ["SwiftMultiplatformPlatformBridge", core("SwiftMultiplatformRuntime")]),
+        .testTarget(name: "SwiftMultiplatformLocationTests", dependencies: ["SwiftMultiplatformLocation"]),
+        .testTarget(name: "SwiftMultiplatformBluetoothTests", dependencies: ["SwiftMultiplatformBluetooth"]),
     ],
     swiftLanguageModes: [.v5]
 )

@@ -9,7 +9,7 @@ import Foundation
 import SwiftMultiplatformRuntime
 
 /// The transport of Apple's platforms. `PlatformBridge.shared` has it without the app doing anything.
-final class ApplePlatformTransport: PlatformBridgeTransport, @unchecked Sendable {
+final class ApplePlatformTransport: PlatformBridgeTransport, AppleHost, @unchecked Sendable {
     typealias Call = @MainActor (BinaryValue) async throws -> BinaryValue
     /// Sends events until the block it returns is run.
     typealias Events = @MainActor (BinaryValue, @escaping @MainActor (BinaryValue) -> Void) -> @MainActor () -> Void
@@ -24,7 +24,6 @@ final class ApplePlatformTransport: PlatformBridgeTransport, @unchecked Sendable
     // Used on the main thread only.
     private var tasks: [Int64: Task<Void, Never>] = [:]
     private var subscriptions: [Int64: @MainActor () -> Void] = [:]
-    var location: AnyObject?, bluetooth: AnyObject?
 
     init(bridge: PlatformBridge, info: @escaping (String) -> Any? = { Bundle.main.object(forInfoDictionaryKey: $0) }) {
         self.bridge = bridge
@@ -36,7 +35,7 @@ final class ApplePlatformTransport: PlatformBridgeTransport, @unchecked Sendable
         addServices()
         capabilities["platform.isAvailable"] = { [unowned self] input in
             let id = input.appleString ?? ""
-            return .bool((contracts[id] != nil || capabilities[id] != nil) && !Self.missing.contains(id))
+            return .bool((launcher(id) != nil || capabilities[id] != nil) && !Self.missing.contains(id))
         }
     }
 
@@ -70,13 +69,20 @@ final class ApplePlatformTransport: PlatformBridgeTransport, @unchecked Sendable
         return payload.encoded()
     }
 
+    /// The transport's own, else one that another product added.
+    private func launcher(_ id: String) -> Call? {
+        if let own = contracts[id] { return own }
+        guard let added = AppleExtensions.contract(id) else { return nil }
+        return { input in try await added(self, input) }
+    }
+
     // Nothing to keep here: Apple does not end an app's process while its own picker is up.
     func registerLauncher(key: String, contractId: String) {}
     func unregisterLauncher(key: String) {}
 
     func launchExternal(key: String, contractId: String, inputPayload: [UInt8]) {
         onMain { [self] in
-            let contract = contracts[contractId]
+            let contract = launcher(contractId)
             let input = BinaryValue.decode(inputPayload) ?? .null
             Task { @MainActor [weak self] in
                 let payload = await Self.answer {
