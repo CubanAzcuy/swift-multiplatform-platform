@@ -53,13 +53,6 @@ public enum ActivityResultContracts {
         public func createInput(_ input: String) -> BinaryValue { .string(input) }
         public func parseResult(_ value: BinaryValue) -> Bool { value == .bool(true) }
     }
-    /// The same for a film.
-    public struct CaptureVideo: ActivityResultContract {
-        public init() {}
-        public var contractId: String { "camera.captureVideo" }
-        public func createInput(_ input: String) -> BinaryValue { .string(input) }
-        public func parseResult(_ value: BinaryValue) -> Bool { value == .bool(true) }
-    }
     /// The input is the MIME types that can be chosen.
     public struct OpenDocument: ActivityResultContract {
         public init() {}
@@ -107,7 +100,7 @@ public extension PlatformBridge {
     func isAvailable(_ capabilityId: String) async -> Bool {
         (try? await capabilities.invoke("platform.isAvailable", .string(capabilityId))) == .bool(true)
     }
-    /// The uri of a new, empty place of the app's own, to hand to `TakePicture` or `CaptureVideo`.
+    /// The uri of a new, empty place of the app's own, to hand to `TakePicture` (or SwiftMultiplatformCapture's `CaptureVideo`).
     func createFile(_ name: String) async throws -> String {
         guard case let .string(uri) = try await capabilities.invoke("content.createFile", .string(name)) else {
             throw PlatformError(code: "protocol", message: "No uri")

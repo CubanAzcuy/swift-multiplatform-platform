@@ -13,6 +13,8 @@ import SwiftMultiplatformRuntime
 package protocol AppleHost: AnyObject {
     func requireUsageText(_ keys: String...) throws
     @MainActor func request(_ name: String) async throws -> PermissionStatus
+    /// Opens the camera for what `kind` makes. True when the file of `uri` was written.
+    @MainActor func capture(to uri: String, _ kind: any CaptureKind) async throws -> Bool
 }
 
 /// A permission of another product.

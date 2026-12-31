@@ -41,21 +41,13 @@ extension ApplePlatformTransport {
         }
     }
 
-    private func hasDevice(_ type: AVMediaType) -> Bool {
-        #if os(tvOS)
-        // Apple TV's camera and microphone are those of an iPhone or iPad that is connected when it is wanted (tvOS 17).
-        return true
-        #else
-        return AVCaptureDevice.default(for: type) != nil
-        #endif
-    }
-
     @MainActor func status(_ name: String) async -> PermissionStatus {
         switch name {
         case "camera":
-            return hasDevice(.video) ? PermissionStatus(capture: AVCaptureDevice.authorizationStatus(for: .video)) : .unavailable
-        case "microphone":
-            return hasDevice(.audio) ? PermissionStatus(capture: AVCaptureDevice.authorizationStatus(for: .audio)) : .unavailable
+            #if !os(tvOS)     // Apple TV's camera is an iPhone's or iPad's that is connected when it is wanted (tvOS 17)
+            guard AVCaptureDevice.default(for: .video) != nil else { return .unavailable }
+            #endif
+            return PermissionStatus(capture: AVCaptureDevice.authorizationStatus(for: .video))
         case "notifications":
             guard let center = notificationCenter else { return .unavailable }
             switch await center.notificationSettings().authorizationStatus {
@@ -84,9 +76,6 @@ extension ApplePlatformTransport {
         case "camera":
             try requireUsageText("NSCameraUsageDescription")
             _ = await AVCaptureDevice.requestAccess(for: .video)
-        case "microphone":
-            try requireUsageText("NSMicrophoneUsageDescription")
-            _ = await AVCaptureDevice.requestAccess(for: .audio)
         case "notifications":
             #if os(tvOS)
             _ = try await notificationCenter?.requestAuthorization(options: [.badge])

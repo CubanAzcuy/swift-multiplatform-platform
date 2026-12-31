@@ -13,7 +13,7 @@ let package = Package(
     name: "swift-multiplatform-platform",
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
     // A product per protected API: what an app links decides which usage texts Apple asks of it.
-    products: ["SwiftMultiplatformPlatformBridge", "SwiftMultiplatformLocation", "SwiftMultiplatformBluetooth"].map {
+    products: ["SwiftMultiplatformPlatformBridge", "SwiftMultiplatformLocation", "SwiftMultiplatformBluetooth", "SwiftMultiplatformCapture"].map {
         .library(name: $0, targets: [$0])
     },
     dependencies: [library("swift-multiplatform")],
@@ -22,9 +22,11 @@ let package = Package(
         .target(name: "SwiftMultiplatformPlatformBridge", dependencies: [core("SwiftMultiplatformRuntime"), foundation]),
         .target(name: "SwiftMultiplatformLocation", dependencies: ["SwiftMultiplatformPlatformBridge"]),
         .target(name: "SwiftMultiplatformBluetooth", dependencies: ["SwiftMultiplatformPlatformBridge"]),
+        .target(name: "SwiftMultiplatformCapture", dependencies: ["SwiftMultiplatformPlatformBridge", core("SwiftMultiplatformRuntime")]),
         .testTarget(name: "SwiftMultiplatformPlatformBridgeTests", dependencies: ["SwiftMultiplatformPlatformBridge", core("SwiftMultiplatformRuntime")]),
         .testTarget(name: "SwiftMultiplatformLocationTests", dependencies: ["SwiftMultiplatformLocation"]),
         .testTarget(name: "SwiftMultiplatformBluetoothTests", dependencies: ["SwiftMultiplatformBluetooth"]),
+        .testTarget(name: "SwiftMultiplatformCaptureTests", dependencies: ["SwiftMultiplatformCapture", core("SwiftMultiplatformRuntime")]),
     ],
     swiftLanguageModes: [.v5]
 )
