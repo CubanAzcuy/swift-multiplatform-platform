@@ -44,11 +44,13 @@ public struct PlatformError: Error, Equatable, Sendable {
 
 /// The bridge of the app: the platform sets `transport`, and hands its answers to the three parts.
 public final class PlatformBridge: @unchecked Sendable {
-    /// The app's bridge. On Apple it has its transport at once; the Android host sets one when its activity is made.
+    /// The app's bridge. On Apple and Linux it has its transport at once; the Android host sets one when its activity is made.
     public static let shared: PlatformBridge = {
         let bridge = PlatformBridge()
         #if canImport(Darwin)
         bridge.transport = ApplePlatformTransport(bridge: bridge)
+        #elseif os(Linux)
+        bridge.transport = LinuxPlatformTransport(bridge: bridge, services: .desktop)
         #endif
         return bridge
     }()
