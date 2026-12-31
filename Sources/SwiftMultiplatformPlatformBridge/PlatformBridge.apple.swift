@@ -61,14 +61,6 @@ final class ApplePlatformTransport: PlatformBridgeTransport, AppleHost, @uncheck
     private func onMain(_ run: @escaping @MainActor () -> Void) {
         DispatchQueue.main.async { MainActor.assumeIsolated { run() } }
     }
-    private static func answer(_ work: @MainActor () async throws -> BinaryValue) async -> [UInt8] {
-        let payload: BinaryValue
-        do { payload = .map(["value": try await work()]) }
-        catch let error as PlatformError { payload = .map(["errorCode": .string(error.code), "errorMessage": .string(error.message)]) }
-        catch { payload = .map(["errorCode": .string("failed"), "errorMessage": .string(error.localizedDescription)]) }
-        return payload.encoded()
-    }
-
     /// The transport's own, else one that another product added.
     private func launcher(_ id: String) -> Call? {
         if let own = contracts[id] { return own }
@@ -85,7 +77,7 @@ final class ApplePlatformTransport: PlatformBridgeTransport, AppleHost, @uncheck
             let contract = launcher(contractId)
             let input = BinaryValue.decode(inputPayload) ?? .null
             Task { @MainActor [weak self] in
-                let payload = await Self.answer {
+                let payload = await platformPayload {
                     guard let contract else { throw PlatformError(code: "unsupported", message: "No launcher for \(contractId)") }
                     return try await contract(input)
                 }
@@ -99,7 +91,7 @@ final class ApplePlatformTransport: PlatformBridgeTransport, AppleHost, @uncheck
             let call = capabilities[capabilityId]
             let input = BinaryValue.decode(payload) ?? .null
             tasks[requestId] = Task { @MainActor [weak self] in
-                let answer = await Self.answer {
+                let answer = await platformPayload {
                     guard let call else { throw PlatformError(code: "unsupported", message: "No capability \(capabilityId)") }
                     return try await call(input)
                 }

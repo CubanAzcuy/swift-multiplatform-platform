@@ -73,6 +73,22 @@ public final class PlatformBridge: @unchecked Sendable {
     }
 }
 
+/// What `work` gave or threw, written as Kotlin writes an answer.
+func platformPayload(_ work: @MainActor () async throws -> BinaryValue) async -> [UInt8] {
+    let payload: BinaryValue
+    do { payload = .map(["value": try await work()]) }
+    catch let error as PlatformError { payload = .map(["errorCode": .string(error.code), "errorMessage": .string(error.message)]) }
+    catch {
+        #if canImport(Darwin)
+        let message = error.localizedDescription
+        #else
+        let message = String(describing: error)
+        #endif
+        payload = .map(["errorCode": .string("failed"), "errorMessage": .string(message)])
+    }
+    return payload.encoded()
+}
+
 /// `{ value, errorCode, errorMessage }`, as Kotlin writes an answer.
 func platformAnswer(_ payload: [UInt8]) -> Result<BinaryValue, PlatformError> {
     guard case let .map(map)? = BinaryValue.decode(payload) else {
