@@ -180,7 +180,9 @@ final class LinuxPlatformTransportTests: XCTestCase {
         XCTAssertTrue(dialogs)
         let without = FakeDesktop()
         without.missing = ["Get"]
-        let none = try await self.bridge(without).capabilities.invoke("permissions.status", .string("camera"))
+        // Held while it answers: its capabilities hold it unowned, as an app's bridge lives as long as the app.
+        let bare = self.bridge(without)
+        let none = try await bare.capabilities.invoke("permissions.status", .string("camera"))
         XCTAssertEqual(none, .string("unavailable"))
     }
 
