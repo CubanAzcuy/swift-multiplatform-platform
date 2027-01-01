@@ -101,6 +101,7 @@ public extension PlatformBridge {
         (try? await capabilities.invoke("platform.isAvailable", .string(capabilityId))) == .bool(true)
     }
     /// The uri of a new, empty place of the app's own, to hand to `TakePicture` (or SwiftMultiplatformCapture's `CaptureVideo`).
+    /// Android's camera app records MP4: there a name ending in .mov ends in .mp4 instead.
     func createFile(_ name: String) async throws -> String {
         guard case let .string(uri) = try await capabilities.invoke("content.createFile", .string(name)) else {
             throw PlatformError(code: "protocol", message: "No uri")

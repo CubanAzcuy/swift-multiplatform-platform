@@ -25,7 +25,8 @@ class CameraPlugin : AndroidCapabilityPlugin {
     override fun registerCapabilities(dispatcher: AndroidCapabilityDispatcher) {
         dispatcher.capability("content.createFile") { request ->
             val context = request.context
-            val name = File(request.input as String).name.takeIf { it.isNotEmpty() && it != ".." } ?: "file"
+            val asked = File(request.input as String).name.takeIf { it.isNotEmpty() && it != ".." } ?: "file"
+            val name = androidFileName(asked)
             val folder = File(context.cacheDir, "compose-shared/${UUID.randomUUID()}").apply { mkdirs() }
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.compose-files", File(folder, name))
             request.success(uri.toString())

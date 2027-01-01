@@ -54,6 +54,14 @@ final class AndroidPlatformTransportTests: XCTestCase {
         XCTAssertEqual(String(decoding: shorter.bytes, as: UTF8.self), "bye", "nothing is left of the longer text")
     }
 
+    @MainActor func testAFilmsPlaceIsAnMp4() async throws {
+        let bridge = try bridge(), uri = try await bridge.createFile("film.mov")
+        try await bridge.writeDocument(uri, [1])
+        let document = try await bridge.readDocument(uri)
+        XCTAssertEqual(document.name, "film.mp4")
+        XCTAssertEqual(document.mimeType, "video/mp4")
+    }
+
     @MainActor func testADocumentThatIsNotThereFailsToRead() async throws {
         let bridge = try bridge()
         let file = await code { _ = try await bridge.readDocument("file:///no/such/file") }
