@@ -15,9 +15,19 @@ import SwiftMultiplatformPlatformBridge
 
 @Composable
 func CameraButton() {
-    let picture = rememberPlatformLauncher(ActivityResultContracts.TakePicture(), onError: { print($0) }) { print("Taken:", $0) }
+    let picture = rememberPlatformLauncher(
+        ActivityResultContracts.TakePicture(),
+        onError: { print($0) }
+    ) {
+        print("Taken:", $0)
+    }
     let camera = rememberPermissionState(.camera)
-    BasicText(camera.isGranted ? "The camera is allowed" : "The camera is not allowed yet")
+
+    BasicText(
+        camera.isGranted
+            ? "The camera is allowed"
+            : "The camera is not allowed yet"
+    )
 }
 ```
 
