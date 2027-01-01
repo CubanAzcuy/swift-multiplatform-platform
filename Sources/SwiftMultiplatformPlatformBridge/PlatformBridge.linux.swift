@@ -28,6 +28,7 @@ struct LinuxServices: Sendable {
     var choose: @MainActor @Sendable (LinuxChoice) async -> [String]?
     /// A notification without the portal's dictionary: id, title, body.
     var notify: @Sendable (String, String, String) -> Void
+    var media: any MediaEngine = NoMedia()
 }
 
 /// The transport of Linux. `PlatformBridge.shared` has it without the app doing anything.
@@ -48,6 +49,9 @@ final class LinuxPlatformTransport: PlatformBridgeTransport, @unchecked Sendable
     var later: [Int: Task<Void, Never>] = [:]
     var tapListeners: [Int64: @MainActor (Int) -> Void] = [:]
     var earlyTaps: [Int] = []
+    /// Stops the recording that runs.
+    var recording: LinuxStop?
+    private var streams: [Int64: LinuxStop] = [:]
 
     init(bridge: PlatformBridge, services: LinuxServices) {
         self.bridge = bridge
@@ -59,7 +63,12 @@ final class LinuxPlatformTransport: PlatformBridgeTransport, @unchecked Sendable
         addServices()
         capabilities["platform.isAvailable"] = { [unowned self] input in
             let id = input.portalString ?? ""
-            return .bool(contracts[id] != nil || capabilities[id] != nil)
+            let added = LinuxExtensions.contract(id)?.available(services.media) == true
+            return .bool(added || contracts[id] != nil || capabilities[id] != nil)
+        }
+        capabilities["capture.stop"] = { [unowned self] _ in
+            recording?.stop()
+            return .null
         }
     }
 
@@ -87,9 +96,11 @@ final class LinuxPlatformTransport: PlatformBridgeTransport, @unchecked Sendable
     func launchExternal(key: String, contractId: String, inputPayload: [UInt8]) {
         onMain { [self] in
             let contract = contracts[contractId]
+            let added = LinuxExtensions.contract(contractId)
             let input = BinaryValue.decode(inputPayload) ?? .null
             Task { @MainActor [weak self] in
                 let payload = await platformPayload {
+                    if let added, let self { return try await added.run(self, input) }
                     guard let contract else { throw PlatformError(code: "unsupported", message: "No launcher for \(contractId)") }
                     return try await contract(input)
                 }
@@ -116,9 +127,10 @@ final class LinuxPlatformTransport: PlatformBridgeTransport, @unchecked Sendable
         onMain { [self] in tasks.removeValue(forKey: requestId)?.cancel() }
     }
 
-    /// Notification taps are the only stream: the others stay silent.
+    /// Notification taps and what other products add; other streams stay silent.
     func subscribeStream(subscriptionId: Int64, streamId: String, configPayload: [UInt8]) {
         onMain { [self] in
+            if let added = LinuxExtensions.stream(streamId) { return run(added, subscriptionId) }
             guard streamId == "notifications.tap" else { return }
             tapListeners[subscriptionId] = { [weak self] id in
                 self?.bridge?.streams.deliver(subscriptionId: subscriptionId, payload: BinaryValue.map(["value": .int(Int64(id))]).encoded())
@@ -129,7 +141,25 @@ final class LinuxPlatformTransport: PlatformBridgeTransport, @unchecked Sendable
         }
     }
     func unsubscribeStream(subscriptionId: Int64) {
-        onMain { [self] in tapListeners[subscriptionId] = nil }
+        onMain { [self] in
+            tapListeners[subscriptionId] = nil
+            streams.removeValue(forKey: subscriptionId)?.stop()
+        }
+    }
+    /// Runs an added stream off the main thread until it is unsubscribed.
+    @MainActor private func run(_ stream: @escaping LinuxExtensions.Stream, _ subscriptionId: Int64) {
+        let stop = LinuxStop(), media = services.media
+        streams[subscriptionId] = stop
+        DispatchQueue.global().async { [weak bridge = self.bridge] in
+            do {
+                try stream(media, stop) { value in
+                    bridge?.streams.deliver(subscriptionId: subscriptionId, payload: BinaryValue.map(["value": value]).encoded())
+                }
+            } catch {
+                let code = (error as? PlatformError)?.code ?? "failed"
+                bridge?.streams.deliver(subscriptionId: subscriptionId, payload: BinaryValue.map(["errorCode": .string(code)]).encoded())
+            }
+        }
     }
     @MainActor func tapped(_ id: Int) {
         if tapListeners.isEmpty { earlyTaps.append(id) } else { tapListeners.values.forEach { $0(id) } }
@@ -141,6 +171,7 @@ final class LinuxPlatformTransport: PlatformBridgeTransport, @unchecked Sendable
         // The desktop asks nothing for these.
         if name == "notifications" || name == "photosRead" { return .granted }
         guard let permission = LinuxExtensions.permission(name) else { return .unavailable }
+        if let unasked = permission.unasked(services.media) { return unasked }
         if let known = answered[name] { return known }
         let there = try? await portals { try permission.isThere($0) }
         return there == true ? .denied : .unavailable
@@ -148,7 +179,8 @@ final class LinuxPlatformTransport: PlatformBridgeTransport, @unchecked Sendable
 
     @MainActor func request(_ name: String) async throws -> PermissionStatus {
         let now = await status(name)
-        guard now != .unavailable, let permission = LinuxExtensions.permission(name) else { return now }
+        guard now != .unavailable, let permission = LinuxExtensions.permission(name),
+              permission.unasked(services.media) == nil else { return now }
         // Also after a "no": the portal answers from what it has kept, or asks again.
         let code = try await portals { try permission.ask($0) }
         let status: PermissionStatus = code == 0 ? .granted : code == 1 ? .permanentlyDenied : .denied

@@ -166,17 +166,20 @@ extension LinuxPlatformTransport {
             try? await notifier.send(PortalCalls.removeNotification(id: id))
             return .null
         }
-        capabilities["camera.pipeWireRemote"] = { [unowned self] _ in
-            let descriptor: Int32 = try await portals { portals in
-                guard try CameraPortalPermission().ask(portals) == 0 else { throw PlatformError(code: "denied", message: "The camera was refused") }
-                guard case let .fd(descriptor)? = try portals.call(CameraPortalPermission.remote).first else {
-                    throw PlatformError(code: "protocol", message: "No PipeWire remote")
-                }
-                return descriptor
+        capabilities["camera.pipeWireRemote"] = { [unowned self] _ in .int(Int64(try await cameraRemote())) }
+    }
+
+    /// Asks for the camera, then gives a descriptor of the PipeWire connection that shows the cameras.
+    @MainActor func cameraRemote() async throws -> Int32 {
+        let descriptor: Int32 = try await portals { portals in
+            guard try CameraPortalPermission().ask(portals) == 0 else { throw PlatformError(code: "denied", message: "The camera was refused") }
+            guard case let .fd(descriptor)? = try portals.call(CameraPortalPermission.remote).first else {
+                throw PlatformError(code: "protocol", message: "No PipeWire remote")
             }
-            answered["camera"] = .granted
-            return .int(Int64(descriptor))
+            return descriptor
         }
+        answered["camera"] = .granted
+        return descriptor
     }
 }
 

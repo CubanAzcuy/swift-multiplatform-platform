@@ -22,6 +22,7 @@ extension LinuxServices {
                 }
             }
         },
-        notify: { LinuxDesktop.shared.notify(id: $0, title: $1, body: $2) })
+        notify: { LinuxDesktop.shared.notify(id: $0, title: $1, body: $2) },
+        media: GStreamerEngine())
 }
 #endif
