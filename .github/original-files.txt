@@ -1,0 +1,19 @@
+# Our own files, not translated from others', so without their license header. The license header check reads this.
+Android/src/main/java/dev/swiftmultiplatform/platform/AndroidActivityResultRouter.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/AndroidCapabilityDispatcher.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/AndroidCapabilityPlugin.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/AndroidStreamHub.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/BinaryValue.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/CaptureRules.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/CurrentActivityTracker.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/PlatformBridge.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/PlatformStart.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/plugins/CameraPlugin.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/plugins/ConnectivityPlugin.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/plugins/CorePermissionsPlugin.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/plugins/LinkPlugin.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/plugins/MediaPickerPlugin.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/plugins/NotificationsPlugin.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/plugins/ScreenPlugin.kt
+Android/src/main/java/dev/swiftmultiplatform/platform/plugins/SharePlugin.kt
+Android/src/test/java/dev/swiftmultiplatform/platform/CaptureRulesTest.kt
