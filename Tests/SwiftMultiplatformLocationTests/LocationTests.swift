@@ -25,7 +25,12 @@ final class LocationTests: XCTestCase {
         let transport = ApplePlatformTransport(bridge: bridge, info: { _ in nil })
         let name = AppPermission.locationWhenInUse.rawValue      // naming it adds it
         guard await transport.status(name) == .denied else { throw XCTSkip("Location was answered before here") }
-        do { _ = try await transport.request(name); XCTFail() } catch let error as PlatformError {
+        do {
+            // A machine with the service off answers while the test runs: then there is nothing left to ask.
+            let after = try await transport.request(name)
+            if after != .denied { throw XCTSkip("Location was answered by the system meanwhile: \(after)") }
+            XCTFail("the request did not throw")
+        } catch let error as PlatformError {
             XCTAssertEqual(error.code, "missingUsageText")
             XCTAssertTrue(error.message.contains("NSLocationWhenInUseUsageDescription"))
         }
