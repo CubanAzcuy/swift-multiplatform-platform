@@ -66,11 +66,18 @@ dialogs and notifications of the core library, so it builds where the core's Lin
 | `openLink` | the OpenURI portal |
 | `share` | a new mail (Email portal, else a `mailto:` link): there is no share sheet |
 | Notifications | the Notification portal; a tap is heard while the app runs, and a delayed one is only posted if it still runs |
-| `.camera` | the Camera portal; `openCameraRemote()` gives the PipeWire connection. `TakePicture` is not there yet |
+| `.camera` | the Camera portal; `openCameraRemote()` gives the PipeWire connection |
+| `TakePicture` | one frame, taken at once (there is no camera screen): PNG for a `.png` name, else JPEG |
 | `.locationWhenInUse`, `.locationAlways` | the Location portal; both ask the same |
 | `.notifications`, `.photosRead` | granted: the desktop asks nothing |
-| `.bluetooth`, `.microphone`, `CaptureVideo` | unavailable |
+| `CaptureVideo` | records with sound from its launch until `stopCapture()`: MP4 or WebM, as far as GStreamer can make them |
+| `.microphone` | PipeWire's sound; granted, the desktop asks nothing. Linux also has `RecordSound` (until `stopCapture()`) and `soundLevels` |
+| `.bluetooth` | unavailable |
 | `keepScreenOn`, connectivity, app settings | not there yet |
+
+Pictures, films and sound need GStreamer 1.x with PipeWire's plugin, loaded when first used: nothing is needed to build. Films also
+need a muxer and encoders (`webmmux`, `vp8enc`, `opusenc`, or `mp4mux`, `x264enc` and an AAC encoder); without what it needs, each is
+"unavailable". A film of a name whose format cannot be made here gets another one.
 
 A portal does not say what was answered before without asking, so a permission reads `denied` (can ask) until the app has asked in this run.
 

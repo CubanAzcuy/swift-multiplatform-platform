@@ -11,6 +11,8 @@ public extension AppPermission {
     static var microphone: AppPermission {
         #if canImport(Darwin)
         _ = Recording.added
+        #elseif os(Linux)
+        _ = LinuxRecording.added
         #endif
         return AppPermission(name: "microphone")
     }
@@ -22,6 +24,8 @@ public extension ActivityResultContracts {
         public init() {
             #if canImport(Darwin)
             _ = Recording.added
+            #elseif os(Linux)
+            _ = LinuxRecording.added
             #endif
         }
         public var contractId: String { "camera.captureVideo" }
