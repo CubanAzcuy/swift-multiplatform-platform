@@ -1,5 +1,6 @@
 package dev.swiftmultiplatform.platform.plugins
 
+import android.Manifest
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
@@ -12,11 +13,13 @@ class ComposeFileProvider : FileProvider()
 
 /** Taking a picture or a film with the camera app, and the place it is written to. */
 class CameraPlugin : AndroidCapabilityPlugin {
+    private val camera = NeededPermission("camera", Manifest.permission.CAMERA)
+
     override fun registerLaunchers(router: AndroidActivityResultRouter) {
         router.contract("camera.takePicture", BridgeContract(ActivityResultContracts.TakePicture(),
-            { _, input -> Uri.parse(input as String) }) { _, taken -> taken })
+            { _, input -> Uri.parse(input as String) }) { _, taken -> taken }.needing(camera))
         router.contract("camera.captureVideo", BridgeContract(ActivityResultContracts.CaptureVideo(),
-            { _, input -> Uri.parse(input as String) }) { _, taken -> taken })
+            { _, input -> Uri.parse(input as String) }) { _, taken -> taken }.needing(camera))
     }
 
     override fun registerCapabilities(dispatcher: AndroidCapabilityDispatcher) {

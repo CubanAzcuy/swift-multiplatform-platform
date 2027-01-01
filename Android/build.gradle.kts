@@ -12,4 +12,5 @@ dependencies {
     api("androidx.activity:activity:1.13.1")
     // FileProvider, for the files the camera writes to.
     implementation("androidx.core:core:1.8.0")
+    testImplementation("junit:junit:4.13.2")
 }
